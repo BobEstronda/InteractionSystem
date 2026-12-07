@@ -100,7 +100,17 @@ void UPlayerInteractionComponent::SetBestInteractable(UInteractableComponent* Ne
 {
     if (CurrentBestInteractable == NewBest) return;
 
+    if (CurrentBestInteractable)
+    {
+        CurrentBestInteractable->OnBestInteractable(false);
+    }
+
     CurrentBestInteractable = NewBest;
+
+    if (CurrentBestInteractable)
+    {
+        CurrentBestInteractable->OnBestInteractable(true);
+    }
 
     OnBestInteractableChanged.Broadcast(CurrentBestInteractable);
 

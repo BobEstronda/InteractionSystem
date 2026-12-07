@@ -16,6 +16,9 @@
 #include "InteractionBlockerComponent.h"
 #include "InteractionSubsystem.h"
 #include "Engine/World.h"
+#include "Engine/HitResult.h"
+#include "Components/PrimitiveComponent.h"
+#include "CollisionQueryParams.h"
 
 UInteractionBlockerComponent::UInteractionBlockerComponent()
 {
@@ -77,6 +80,56 @@ FBoxSphereBounds UInteractionBlockerComponent::GetBlockerBounds() const
 	}
 
 	return Bounds;
+}
+
+bool UInteractionBlockerComponent::DoesSegmentBlock(const FVector& Start, const FVector& End, FHitResult* OutHit) const
+{
+	if (OcclusionMode == EInteractionBlockerOcclusionMode::Bounds)
+	{
+		return true;
+	}
+
+	const AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return false;
+	}
+
+	TArray<UPrimitiveComponent*, TInlineAllocator<8>> Primitives;
+	if (bTraceAllPrimitives)
+	{
+		Owner->GetComponents<UPrimitiveComponent>(Primitives);
+	}
+	else if (UPrimitiveComponent* RootPrimitive = Cast<UPrimitiveComponent>(Owner->GetRootComponent()))
+	{
+		Primitives.Add(RootPrimitive);
+	}
+
+	static const FName TraceTag(TEXT("InteractionOcclusion"));
+	FCollisionQueryParams Params(TraceTag, OcclusionMode == EInteractionBlockerOcclusionMode::ComplexCollision);
+	Params.bReturnPhysicalMaterial = false;
+
+	bool bHasTraceablePrimitive = false;
+	FHitResult Hit;
+	for (UPrimitiveComponent* Primitive : Primitives)
+	{
+		if (!Primitive || !Primitive->IsQueryCollisionEnabled())
+		{
+			continue;
+		}
+		bHasTraceablePrimitive = true;
+
+		if (Primitive->LineTraceComponent(Hit, Start, End, Params))
+		{
+			if (OutHit)
+			{
+				*OutHit = Hit;
+			}
+			return true;
+		}
+	}
+
+	return !bHasTraceablePrimitive && bFallbackToBoundsIfNoCollision;
 }
 
 void UInteractionBlockerComponent::RefreshBounds()

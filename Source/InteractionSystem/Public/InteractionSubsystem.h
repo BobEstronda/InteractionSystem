@@ -237,6 +237,7 @@ class INTERACTIONSYSTEM_API UInteractionSubsystem : public UWorldSubsystem, publ
 	float ViewAngleThreshold;
 	float MinScreenAngleThreshold;
 	float MaxScreenAngleThreshold;
+	bool bConsiderActorsWithoutMesh;
 
 	bool bUseGeometryOcclusion = true;
 
