@@ -45,4 +45,7 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Interaction")
 	float MaxScreenAngleThreshold = 30.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Interaction")
+	bool bConsiderActorsWithoutMesh = false;
 };

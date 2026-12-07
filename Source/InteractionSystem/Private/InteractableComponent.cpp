@@ -38,16 +38,6 @@ void UInteractableComponent::BeginPlay()
             InteractionSubsystem->RegisterInteractable(this);
         }
     }
-
-    //for (FInteractionOutputAction& Action : Outputs)
-    //{
-    //    Action.bHasFired = false;
-    //}
-    //
-    //for (FInteractionInputAction& Action : Inputs) 
-    //{
-    //    BindCascadeListener(Action);
-    //}
 }
 
 void UInteractableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -59,8 +49,6 @@ void UInteractableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
             InteractionSubsystem->UnregisterInteractable(this);
         }
     }
-
-    //CascadeProxies.Empty();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -84,10 +72,23 @@ FVector UInteractableComponent::GetInteractionLocation() const
     return FVector::ZeroVector;
 }
 
+void UInteractableComponent::OnEntryRelevanceRange_Implementation(AActor* InteractingActor)
+{
+    OnRelevanceRange.Broadcast(InteractingActor);
+}
+
+void UInteractableComponent::OnVisibleArea_Implementation(const bool bIsVisible)
+{
+    OnVisible.Broadcast(bIsVisible);
+}
+
+void UInteractableComponent::OnBestInteractable_Implementation(const bool bIsBest)
+{
+    OnBest.Broadcast(bIsBest);
+}
+
 void UInteractableComponent::OnInteract_Implementation(AActor* InteractingActor)
 {
-    //FireOutputEvents();
-
     OnInteraction.Broadcast(InteractingActor);
 }
 
@@ -106,114 +107,3 @@ void UInteractableComponent::OnReceivedEndOverlap_Implementation(AActor* Interac
     bIsOverlapping = false;
     OnEndOverlap.Broadcast(InteractingActor);
 }
-
-//void UInteractableComponent::FireOutputEvents()
-//{
-//    for (FInteractionOutputAction& Action : Outputs)
-//    {
-//        if (Action.bOnce && Action.bHasFired)
-//        {
-//            continue;
-//        }
-//
-//        ExecuteAction(Action);
-//    }
-//}
-
-//void UInteractableComponent::ExecuteAction(FInteractionOutputAction& Action)
-//{
-//    Action.bHasFired = true;
-//
-//    TWeakObjectPtr<UInteractableComponent> WeakThis(this);
-//    TSoftObjectPtr<AActor> TargetSoft = Action.TargetActor;
-//    FName FunctionName = Action.FunctionName;
-//
-//    auto DoExecute = [WeakThis, TargetSoft, FunctionName]() mutable
-//        {
-//            if (!WeakThis.IsValid())
-//            {
-//                return;
-//            }
-//
-//            AActor* Target = TargetSoft.LoadSynchronous();
-//            if (!IsValid(Target))
-//            {
-//                UE_LOG(LogInteractionIO, Warning, TEXT("InteractionIO: TargetActor is invalid in called to function '%s'"), *FunctionName.ToString());
-//                return;
-//            }
-//
-//            CallFunction(Target, FunctionName);
-//        };
-//
-//    if (Action.Delay > 0.0f)
-//    {
-//        FTimerHandle TimerHandle;
-//        if (UWorld* World = GetWorld())
-//        {
-//            World->GetTimerManager().SetTimer(TimerHandle, FTimerDelegate::CreateLambda(DoExecute), Action.Delay, false);
-//        }
-//    }
-//    else
-//    {
-//        DoExecute();
-//    }
-//}
-//
-//void UInteractableComponent::CallFunction(AActor* Target, FName FunctionName)
-//{
-//    if (!IsValid(Target) || FunctionName.IsNone())
-//    {
-//        return;
-//    }
-//
-//    UFunction* Function = Target->FindFunction(FunctionName);
-//    if (!Function)
-//    {
-//        UE_LOG(LogInteractionIO, Warning, TEXT("InteractionIO: function '%s' not found in '%s'"),
-//            *FunctionName.ToString(), *Target->GetName());
-//        return;
-//    }
-//
-//    Target->ProcessEvent(Function, nullptr);
-//}
-//
-//void UInteractableComponent::BindCascadeListener(const FInteractionInputAction& Action)
-//{
-//    AActor* Target = Action.TargetActor.LoadSynchronous();
-//    if (!IsValid(Target))
-//    {
-//        return;
-//    }
-//
-//    FMulticastDelegateProperty* DelegateProp = FindFProperty<FMulticastDelegateProperty>(Target->GetClass(), Action.FunctionName);
-//    if (!DelegateProp)
-//    {
-//        UE_LOG(LogInteractionIO, Warning, TEXT("InteractionIO: delegate '%s' not found in '%s'"),
-//            *Action.FunctionName.ToString(), *Target->GetName());
-//        return;
-//    }
-//
-//    UInteractionIOCascadeProxy* Proxy = NewObject<UInteractionIOCascadeProxy>(this);
-//    Proxy->OwnerComponent = this;
-//    Proxy->OutputEvents = Action.Output;
-//    CascadeProxies.Add(Proxy);
-//
-//    FScriptDelegate ScriptDelegate;
-//    ScriptDelegate.BindUFunction(Proxy, GET_FUNCTION_NAME_CHECKED(UInteractionIOCascadeProxy, OnCascadeEventReceived));
-//
-//    void* DelegateAddr = DelegateProp->ContainerPtrToValuePtr<void>(Target);
-//    DelegateProp->AddDelegate(MoveTemp(ScriptDelegate), Target, DelegateAddr);
-//}
-//
-//// Proxy
-//
-//void UInteractionIOCascadeProxy::OnCascadeEventReceived()
-//{
-//    if (IsValid(OwnerComponent) && !OutputEvents.IsEmpty())
-//    {
-//        for (FInteractionOutputAction& Action : OutputEvents)
-//        {
-//            OwnerComponent->ExecuteAction(Action);
-//        }
-//    }
-//}

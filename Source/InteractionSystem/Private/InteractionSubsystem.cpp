@@ -103,6 +103,7 @@ void UInteractionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	ViewAngleThreshold = InteractionSettings->ViewAngleThreshold;
 	MinScreenAngleThreshold = InteractionSettings->MinScreenAngleThreshold;
 	MaxScreenAngleThreshold = InteractionSettings->MaxScreenAngleThreshold;
+	bConsiderActorsWithoutMesh = InteractionSettings->bConsiderActorsWithoutMesh;
 
 	FBox WorldBounds(FVector(-100000), FVector(100000));
 	InteractableOctree = MakeUnique<FInteractableOctree>(WorldBounds.GetCenter(), WorldBounds.GetExtent().X);
@@ -414,8 +415,10 @@ float UInteractionSubsystem::CalculateInteractionScore(UPlayerInteractionCompone
 	if (DistSq > RelevanceDistanceSq)
 	{
 		Interactable->SetRelevance(false);
+		Interactable->OnEntryRelevanceRange(nullptr);
 		return 0.f;
 	}
+	Interactable->OnEntryRelevanceRange(Player->GetOwner());
 
 	const bool bShouldBeOverlapping = IsOverlappingBounds(Player, Interactable);
 	bool& bPreviouslyOverlapping = PreviousOverlapStates.FindOrAdd(Interactable);
@@ -446,6 +449,7 @@ float UInteractionSubsystem::CalculateInteractionScore(UPlayerInteractionCompone
 
 	const bool bIsInView = IsInViewAndVisible(Interactable, DotProduct);
 	Interactable->SetRelevance(bIsInView);
+	Interactable->OnVisibleArea(bIsInView);
 
 	if (!bIsInView) return 0.f;
 
@@ -490,6 +494,11 @@ bool UInteractionSubsystem::IsInViewAndVisible(const UInteractableComponent * In
 
 	if (Dot < ViewDotThreshold) return false;
 
+	if (bConsiderActorsWithoutMesh)
+	{
+		return true;
+	}
+
 	const AActor* InteractableActor = Interactable->GetOwner();
 	if (InteractableActor)
 	{
@@ -520,8 +529,12 @@ bool UInteractionSubsystem::IsOcclusionBlocked(const FVector& From, const FVecto
 
 	const FBox QuerySegmentBox(FVector::Min(From, To), FVector::Max(From, To));
 
+	const AActor* IgnoreActor = Ignore ? Ignore->GetOwner() : nullptr;
+
 	bool bBlocked = false;
 	FBox BlockingBox;
+	FHitResult BlockingHit;
+	bool bHasBlockingHit = false;
 
 	BlockerOctree->FindElementsWithBoundsTest(QuerySegmentBox,
 		[&](const FBlockerOctreeElement& BlockerElement)
@@ -531,10 +544,31 @@ bool UInteractionSubsystem::IsOcclusionBlocked(const FVector& From, const FVecto
 				return;
 			}
 
-			if (SegmentIntersectsAABB(From, To, BlockerElement.Bounds.GetBox()))
+			const UInteractionBlockerComponent* Blocker = BlockerElement.Blocker.Get();
+
+			// An interactable must never occlude itself
+			if (IgnoreActor && Blocker->GetOwner() == IgnoreActor)
+			{
+				return;
+			}
+
+			// Broadphase: segment vs blocker AABB
+			if (!SegmentIntersectsAABB(From, To, BlockerElement.Bounds.GetBox()))
+			{
+				return;
+			}
+
+			// Narrowphase: Bounds mode returns true straight away, collision modes trace the blocker's primitives
+			FHitResult Hit;
+			if (Blocker->DoesSegmentBlock(From, To, &Hit))
 			{
 				bBlocked = true;
 				BlockingBox = BlockerElement.Bounds.GetBox();
+				bHasBlockingHit = Hit.bBlockingHit;
+				if (bHasBlockingHit)
+				{
+					BlockingHit = Hit;
+				}
 			}
 		});
 
@@ -549,6 +583,10 @@ bool UInteractionSubsystem::IsOcclusionBlocked(const FVector& From, const FVecto
 		if (bBlocked)
 		{
 			DrawDebugBox(GetWorld(), BlockingBox.GetCenter(), BlockingBox.GetExtent(), FColor::Red, false, -1.f, 0, 2.f);
+			if (bHasBlockingHit)
+			{
+				DrawDebugPoint(GetWorld(), BlockingHit.ImpactPoint, 12.f, FColor::Magenta, false, -1.f, 0);
+			}
 		}
 	}
 

@@ -18,10 +18,30 @@
 #include "Components/ActorComponent.h"
 #include "InteractionBlockerComponent.generated.h"
 
+struct FHitResult;
+
+// How a blocker decides whether it occludes the player -> interactable segment.
+// The blocker's AABB is always used as the broadphase (octree + segment/AABB);
+// the modes below only change the narrowphase run after the AABB is hit.
+UENUM(BlueprintType)
+enum class EInteractionBlockerOcclusionMode : uint8
+{
+	// Cheap, deterministic: hitting the AABB counts as blocked
+	Bounds,
+
+	// Line trace against the owner's primitive components using their simple collision
+	SimpleCollision,
+
+	// Line trace against the owner's primitive components using complex (per-poly) collision
+	ComplexCollision
+};
+
 // Attach this to any actor that should occlude interactables from the player
-// 
-// This is intentionally NOT a physics trace: it is a cheap, deterministic
-// AABB test driven by the same octree/broadphase pattern
+//
+// By default this is NOT a physics trace: it is a cheap, deterministic
+// AABB test driven by the same octree/broadphase pattern. Set OcclusionMode to
+// SimpleCollision/ComplexCollision for shapes the AABB describes poorly
+// (arches, L-shaped walls, fences, ...). Only this actor's components are traced.
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class INTERACTIONSYSTEM_API UInteractionBlockerComponent : public UActorComponent
@@ -42,7 +62,21 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Interaction|Blocker")
 	float BoundsPadding = 0.f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Blocker")
+	EInteractionBlockerOcclusionMode OcclusionMode = EInteractionBlockerOcclusionMode::Bounds;
+
+	// Collision modes: trace every primitive on the actor instead of just the root
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Blocker", meta = (EditCondition = "OcclusionMode != EInteractionBlockerOcclusionMode::Bounds"))
+	bool bTraceAllPrimitives = true;
+
+	// Collision modes: if no traceable primitive (query collision enabled) exists, treat the AABB hit as blocking
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Blocker", meta = (EditCondition = "OcclusionMode != EInteractionBlockerOcclusionMode::Bounds"))
+	bool bFallbackToBoundsIfNoCollision = true;
+
 	FBoxSphereBounds GetBlockerBounds() const;
+
+	// Narrowphase, called after the segment already hit this blocker's AABB
+	bool DoesSegmentBlock(const FVector& Start, const FVector& End, FHitResult* OutHit = nullptr) const;
 
 	// for actors that move
 	UFUNCTION(BlueprintCallable, Category = "Interaction|Blocker")
